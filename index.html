@@ -38,6 +38,10 @@ canvas#foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;c
 #win strong{font-weight:800;font-size:min(7vw,16vh);line-height:1.05}
 #win span{font-size:min(3.2vw,6vh)}
 [hidden]{display:none!important}
+#lock{position:fixed;inset:0;z-index:3;background:var(--night);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;padding:4vw}
+#lock input{width:min(80vw,60vh);font:600 4vh var(--display);text-align:center;padding:1.5vh;border-radius:2vh;border:.5vh solid var(--gold)}
+#lock button{font:800 4vh var(--display);padding:1vh 6vh;border:0;border-radius:2vh;background:var(--gold);color:var(--night);cursor:pointer}
+#lock :focus-visible{outline:.5vh solid var(--paper);outline-offset:.5vh}
 p{font-size:min(2.4vw,3.6vh)}
 #again{position:fixed;z-index:1;right:2vw;bottom:2vh;background:none;border:0;color:var(--paper);opacity:.45;font:600 2.4vh var(--display);cursor:pointer}
 #again:focus-visible{opacity:1;outline:2px solid var(--gold)}
@@ -58,6 +62,12 @@ p{font-size:min(2.4vw,3.6vh)}
 </div>
 <div id="win" role="alert" hidden><img class="photo" id="winphoto" alt=""><div><strong>IT'S A BOY!</strong><span>💙 🧢 🍼 🧸 💙</span><span>Congratulations, Gerard and Erah!</span></div></div>
 <button id="again" hidden>Cover again</button>
+<form id="lock">
+  <h1><label for="pass">Enter the password to play</label></h1>
+  <input id="pass" type="password" autocomplete="off" autocapitalize="off">
+  <button>Start</button>
+  <p id="wrong" role="alert"></p>
+</form>
 <canvas id="confetti" aria-hidden="true"></canvas>
 
 <script>
@@ -170,7 +180,7 @@ function ring(){
 }
 addEventListener('keydown', e => {
   const move = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-4, ArrowDown:4}[e.key];
-  if (e.target === $('again') || (!move && e.key !== 'Enter' && e.key !== ' ')) return;
+  if (!$('lock').hidden || e.target === $('again') || (!move && e.key !== 'Enter' && e.key !== ' ')) return;
   e.preventDefault();
   if (done) return;
   if (move) sel = (sel + move + 12) % 12;
@@ -210,7 +220,20 @@ function confetti(){
 $('winphoto').src = $('photo').src;
 paint();
 document.fonts.ready.then(() => { if (spots.every(s => !s.value)) paint(); });
-$('board').focus();
+$('pass').focus();
+
+/* Only a scrambled form of the password is kept here. */
+const hash = t => [...t].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+$('lock').onsubmit = e => {
+  e.preventDefault();
+  if (hash($('pass').value.trim().toLowerCase()) !== 1914526209){
+    $('wrong').textContent = 'Wrong password. Try again.';
+    $('pass').select();
+    return;
+  }
+  $('lock').hidden = true;
+  $('board').focus();
+};
 </script>
 </body>
 </html>
