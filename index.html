@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerard and Erah's baby reveal</title>
+<meta name="claude:search" content="A gender reveal scratch game for Gerard and Erah's baby, made to show on a TV. Family scratch twelve gold spots with a mouse, finger or remote until one side collects six, then confetti.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* single party theme for a TV; layout: title above one big 2:1 card, everything on one screen */
+:root{
+  color-scheme:dark;
+  --night:#2b1f4d; --paper:#fffaf2; --boy:#1f7fd6; --gold:#f2c14e;
+  --display:"Baloo 2","Trebuchet MS",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--night);color:var(--paper);font-family:var(--display);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;padding:3vh 4vw;text-align:center}
+h1{font-weight:800;font-size:min(6vw,9vh);line-height:1.1;text-wrap:balance}
+.score{display:flex;gap:6vw;font-weight:800;font-size:min(3.6vw,6vh)}
+.score .g{color:#ff7fb0} .score .b{color:#6fbcff}
+.score b{font-variant-numeric:tabular-nums}
+.board{position:relative;width:min(94vw,162vh);aspect-ratio:3/1;container-type:inline-size;user-select:none;-webkit-user-select:none}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr;height:100%}
+.cell{display:flex;align-items:center;justify-content:center}
+.coin{width:88%;aspect-ratio:1;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:3cqw;line-height:1;background:#4a3b75}
+.coin span{font-size:5cqw;line-height:1.2}
+.coin.girl{background:#e8558f} .coin.boy{background:#1f7fd6}
+.coin.win{box-shadow:0 0 0 .6cqw var(--gold)}
+canvas#foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.board:focus-visible{outline:none}
+#ring{position:absolute;width:16.667%;height:50%;border:.5cqw solid var(--paper);border-radius:2cqw;pointer-events:none}
+#win{position:fixed;inset:0;background:var(--boy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;padding:4vw}
+#win strong{font-weight:800;font-size:min(13vw,24vh);line-height:1.05}
+#win span{font-size:min(5vw,8vh)}
+[hidden]{display:none!important}
+p{font-size:min(2.4vw,3.6vh)}
+#again{position:fixed;z-index:1;right:2vw;bottom:2vh;background:none;border:0;color:var(--paper);opacity:.45;font:600 2.4vh var(--display);cursor:pointer}
+#again:focus-visible{opacity:1;outline:2px solid var(--gold)}
+#confetti{z-index:2;position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+</head>
+<body>
+<h1>Gerard and Erah's baby is a…</h1>
+<div class="score" role="status"><span class="g">🎀 Girl <b id="ng">0</b>/6</span><span class="b">🧢 Boy <b id="nb">0</b>/6</span></div>
+<div class="board" id="board" tabindex="0" aria-label="Twelve scratch spots. Drag across them, or use the arrows and OK.">
+  <div class="grid" id="grid"></div>
+  <canvas id="foil" width="1800" height="600"></canvas>
+  <div id="ring" hidden></div>
+</div>
+<p>Take turns scratching. First to six wins!</p>
+<div id="win" role="alert" hidden><strong>IT'S A BOY!</strong><span>💙 🧢 🍼 🧸 💙</span><span>Congratulations, Gerard and Erah!</span></div>
+<button id="again" hidden>Cover again</button>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script>
+const $ = id => document.getElementById(id);
+const foil = $('foil'), ctx = foil.getContext('2d', {willReadFrequently:true});
+const W = foil.width, H = foil.height, R = 132, BRUSH = 70;
+let done = false, last = null, spots = [], queue = [], sel = 0, timer = 0;
+const centre = i => ({x:(i % 6) * 300 + 150, y:Math.floor(i / 6) * 300 + 150});
+const count = g => spots.filter(s => s.open && s.value === g).length;
+
+function paint(){
+  clearTimeout(timer);
+  done = false; last = null; sel = 0;
+  /* 5 girls and 7 boys; five of each come out first, so it is 5-5 before the winner. */
+  const mix = ['boy','boy','boy','boy','boy','girl','girl','girl','girl','girl'];
+  for (let i = mix.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [mix[i], mix[j]] = [mix[j], mix[i]]; }
+  queue = [...mix, 'boy', 'boy'];
+  spots = Array.from({length:12}, () => ({value:null, open:false}));
+  $('grid').innerHTML = '<div class="cell"><div class="coin"></div></div>'.repeat(12);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 110px "Baloo 2", sans-serif';
+  spots.forEach((s, i) => {
+    const {x,y} = centre(i);
+    const g = ctx.createLinearGradient(x - R, y - R, x + R, y + R);
+    g.addColorStop(0,'#c9962c'); g.addColorStop(.45,'#ffe9a3'); g.addColorStop(1,'#d9a93c');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
+    ctx.fillStyle = '#7a5a12'; ctx.fillText(i + 1, x, y);
+  });
+  $('ng').textContent = $('nb').textContent = 0;
+  $('win').hidden = true; $('again').hidden = false; $('ring').hidden = true;
+}
+
+/* A spot gets its answer the first time it is touched. */
+function fill(i){
+  const s = spots[i];
+  if (s.value) return;
+  s.value = queue.shift();
+  const coin = $('grid').children[i].firstChild;
+  coin.classList.add(s.value);
+  coin.innerHTML = s.value === 'girl' ? '<span>🎀</span>GIRL' : '<span>🧢</span>BOY';
+}
+
+function open(i){
+  if (done || spots[i].open) return;
+  fill(i);
+  spots[i].open = true;
+  const {x,y} = centre(i);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath(); ctx.arc(x, y, R + 3, 0, 7); ctx.fill();
+  $('ng').textContent = count('girl');
+  $('nb').textContent = count('boy');
+  if (count('boy') >= 6) finish();
+}
+
+function cleared(i){
+  const {x,y} = centre(i);
+  const data = ctx.getImageData(x - R, y - R, R * 2, R * 2).data;
+  let total = 0, gone = 0;
+  for (let py = 0; py < R * 2; py += 7) for (let px = 0; px < R * 2; px += 7){
+    if (Math.hypot(px - R, py - R) > R * .9) continue;
+    total++;
+    if (data[(py * R * 2 + px) * 4 + 3] < 60) gone++;
+  }
+  return gone / total > .5;
+}
+
+function scratch(p){
+  if (done) return;
+  const from = last || p;
+  const steps = Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / 30) + 1;
+  const touched = new Set();
+  for (let k = 0; k <= steps; k++){
+    const x = from.x + (p.x - from.x) * k / steps, y = from.y + (p.y - from.y) * k / steps;
+    spots.forEach((s, i) => { const c = centre(i); if (!s.open && Math.hypot(x - c.x, y - c.y) < R) { fill(i); touched.add(i); } });
+  }
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.lineWidth = BRUSH; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(p.x + .1, p.y); ctx.stroke();
+  last = p;
+  touched.forEach(i => { if (cleared(i)) open(i); });
+}
+
+function finish(){
+  done = true;
+  spots.forEach((s, i) => {
+    fill(i); s.open = true;
+    if (s.value === 'boy') $('grid').children[i].firstChild.classList.add('win');
+  });
+  ctx.clearRect(0, 0, W, H);
+  $('ring').hidden = true;
+  /* A short pause so everyone sees the sixth boy land. */
+  timer = setTimeout(() => { $('win').hidden = false; confetti(); }, 1800);
+}
+
+function point(e){
+  const b = foil.getBoundingClientRect();
+  return {x:(e.clientX - b.left) * W / b.width, y:(e.clientY - b.top) * H / b.height};
+}
+foil.onpointerdown = e => { foil.setPointerCapture(e.pointerId); $('ring').hidden = true; last = null; scratch(point(e)); };
+foil.onpointermove = e => { if (foil.hasPointerCapture(e.pointerId)) scratch(point(e)); };
+foil.onpointerup = foil.onpointercancel = () => { last = null; };
+
+/* TV remote or keyboard: arrows choose a spot, OK scratches it. */
+function ring(){
+  $('ring').hidden = false;
+  $('ring').style.left = (sel % 6) * 100 / 6 + '%';
+  $('ring').style.top = Math.floor(sel / 6) * 50 + '%';
+}
+addEventListener('keydown', e => {
+  const move = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-6, ArrowDown:6}[e.key];
+  if (e.target === $('again') || (!move && e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  if (done) return;
+  if (move) sel = (sel + move + 12) % 12;
+  else if (e.repeat) return;
+  else if (!$('ring').hidden) open(sel);
+  if (!done) ring();
+});
+
+$('again').onclick = () => { stopConfetti(); paint(); $('board').focus(); };
+
+const fx = $('confetti'), fc = fx.getContext('2d');
+let frame = 0;
+function stopConfetti(){ cancelAnimationFrame(frame); fc.clearRect(0, 0, fx.width, fx.height); }
+function confetti(){
+  stopConfetti();
+  fx.width = innerWidth; fx.height = innerHeight;
+  const colors = ['#4aa8ff', '#a9d8ff', '#f2c14e', '#ffffff'];
+  const size = fx.width / 160;
+  const bits = Array.from({length:260}, () => ({
+    x:Math.random() * fx.width, y:-Math.random() * fx.height,
+    v:fx.height / 400 + Math.random() * fx.height / 250,
+    s:size * (.6 + Math.random()), a:Math.random() * 6, c:colors[Math.floor(Math.random() * 4)]
+  }));
+  const end = performance.now() + 15000;
+  (function tick(now){
+    fc.clearRect(0, 0, fx.width, fx.height);
+    bits.forEach(b => {
+      b.y += b.v; b.a += .08; b.x += Math.sin(b.a) * 1.5;
+      if (b.y > fx.height && now < end - 3000) b.y = -20;
+      fc.fillStyle = b.c;
+      fc.fillRect(b.x, b.y, b.s, b.s * Math.abs(Math.cos(b.a)));
+    });
+    if (now < end) frame = requestAnimationFrame(tick); else stopConfetti();
+  })(performance.now());
+}
+
+paint();
+document.fonts.ready.then(() => { if (spots.every(s => !s.value)) paint(); });
+$('board').focus();
+</script>
+</body>
+</html>
